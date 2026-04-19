@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>graph</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fafaf8;
+    --panel: #ffffff;
+    --border: #e8e6e0;
+    --border-bright: #d0cdc4;
+    --text: #1a1a18;
+    --text-dim: #aaa9a0;
+    --text-mid: #777770;
+    --accent: #2563eb;
+    --accent-bg: #eff4ff;
+    --accent-dim: rgba(37,99,235,0.08);
+    --danger: #dc2626;
+    --mono: 'DM Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--sans); height:100vh; display:flex; overflow:hidden; }
+
+  /* ── PANEL ── */
+  #panel {
+    width: 300px; min-width: 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden; box-shadow: var(--shadow);
+    position: relative;
+  }
+
+  #panel-header {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 0;
+  }
+  #panel-header-top {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  #panel-header h1 { font-family:var(--mono); font-size:12px; font-weight:500; letter-spacing:0.06em; color:var(--text); }
+  #node-count-label { font-size:11px; color:var(--text-dim); font-family:var(--mono); }
+
+  #gear-btn {
+    background: none; border: 1px solid var(--border); cursor: pointer;
+    color: var(--text-mid); font-size:12px; font-family:var(--mono);
+    letter-spacing:0.08em; padding:8px 14px; border-radius:4px;
+    transition: color 0.15s, background 0.15s, border-color 0.15s;
+    line-height:1; white-space:nowrap; width:100%;
+  }
+  #gear-btn:hover { color:var(--text); border-color:var(--border-bright); background:var(--bg); }
+  #gear-btn.active { color:var(--accent); border-color:var(--accent); background:var(--accent-dim); }
+
+  #panel-scroll {
+    flex:1; overflow-y:auto; overflow-x:hidden;
+    display:flex; flex-direction:column;
+  }
+  #panel-scroll::-webkit-scrollbar { width:3px; }
+  #panel-scroll::-webkit-scrollbar-thumb { background:var(--border-bright); border-radius:2px; }
+
+  /* ── SETTINGS PANEL ── */
+  #settings-panel {
+    position:absolute; inset:0; background:var(--panel);
+    display:flex; flex-direction:column;
+    transform:translateX(-100%);
+    transition:transform 0.28s cubic-bezier(0.4,0,0.2,1);
+    z-index:10;
+  }
+  #settings-panel.open { transform:translateX(0); }
+  #settings-header {
+    padding:18px 18px 14px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  #settings-header h2 { font-family:var(--mono); font-size:12px; font-weight:500; letter-spacing:0.06em; }
+  #settings-close {
+    background:none; border:none; cursor:pointer; font-size:11px;
+    color:var(--text-dim); font-family:var(--mono); letter-spacing:0.08em;
+    transition:color 0.15s; padding:0;
+  }
+  #settings-close:hover { color:var(--accent); }
+  #settings-scroll { flex:1; overflow-y:auto; }
+  #settings-scroll::-webkit-scrollbar { width:3px; }
+  #settings-scroll::-webkit-scrollbar-thumb { background:var(--border-bright); border-radius:2px; }
+
+  /* ── SECTIONS ── */
+  .section { border-bottom:1px solid var(--border); }
+  .section-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:11px 18px; cursor:pointer; user-select:none; background:var(--bg);
+  }
+  .section-header:hover { background:#f4f3f0; }
+  .section-title { font-family:var(--mono); font-size:9px; letter-spacing:0.18em; color:var(--text-mid); text-transform:uppercase; }
+  .section-arrow { font-size:10px; color:var(--text-dim); transition:transform 0.18s; }
+  .section.collapsed .section-arrow { transform:rotate(-90deg); }
+  .section-body { padding:14px 18px 16px; display:flex; flex-direction:column; gap:10px; }
+  .section.collapsed .section-body { display:none; }
+
+  /* ── INPUTS ── */
+  .field-row { display:flex; flex-direction:column; gap:4px; }
+  .field-label { font-family:var(--mono); font-size:9px; color:var(--text-dim); letter-spacing:0.1em; text-transform:uppercase; }
+  input[type="text"], input[type="number"], textarea {
+    background:var(--bg); border:1px solid var(--border); border-radius:5px;
+    color:var(--text); font-family:var(--mono); font-size:11px;
+    padding:6px 9px; width:100%;
+    transition:border-color 0.12s, box-shadow 0.12s; outline:none;
+  }
+  input:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-dim); }
+  textarea { resize:vertical; min-height:60px; line-height:1.5; }
+
+  .axis-row { display:flex; align-items:center; gap:8px; }
+  .axis-tag { font-family:var(--mono); font-size:10px; color:var(--accent); width:14px; flex-shrink:0; font-weight:500; }
+  .range-row { display:flex; gap:6px; align-items:center; flex:1; }
+  .range-row input { flex:1; }
+  .range-sep { font-family:var(--mono); font-size:10px; color:var(--text-dim); }
+  .coord-row { display:flex; gap:6px; }
+  .coord-row input { flex:1; }
+
+  .btn {
+    border-radius:5px; font-family:var(--mono); font-size:11px;
+    padding:7px 12px; cursor:pointer;
+    transition:background 0.12s, border-color 0.12s;
+    border:1px solid var(--border); background:var(--bg); color:var(--text-mid);
+    letter-spacing:0.04em;
+  }
+  .btn:hover { background:#f0efe8; border-color:var(--border-bright); color:var(--text); }
+  .btn-primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn-primary:hover { background:#1d4ed8; border-color:#1d4ed8; color:#fff; }
+  .btn-row { display:flex; gap:6px; }
+  .btn-row .btn { flex:1; text-align:center; }
+
+  textarea.import-area { font-size:10px; min-height:50px; }
+  .hint { font-size:10px; color:var(--text-dim); font-family:var(--mono); line-height:1.5; }
+
+  /* ── PLACEMENT MODE BANNER ── */
+  #placement-banner {
+    display:none; background:var(--accent); color:#fff;
+    padding:10px 18px; font-family:var(--mono); font-size:11px;
+    letter-spacing:0.06em; align-items:center; justify-content:space-between; gap:8px;
+    border-bottom:1px solid var(--accent);
+  }
+  #placement-banner.active { display:flex; }
+  #placement-banner-name { font-weight:500; flex:1; }
+  #placement-cancel { background:none; border:1px solid rgba(255,255,255,0.4); color:#fff; border-radius:3px; padding:3px 8px; font-size:10px; font-family:var(--mono); cursor:pointer; }
+  #placement-cancel:hover { background:rgba(255,255,255,0.15); }
+
+  /* ── UNPLOTTED NODES ── */
+  #unplotted-section { border-bottom:1px solid var(--border); }
+  #unplotted-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:11px 18px; background:var(--bg);
+  }
+  #unplotted-header-left { display:flex; align-items:center; gap:8px; }
+  .unplotted-label { font-family:var(--mono); font-size:9px; letter-spacing:0.18em; color:var(--text-mid); text-transform:uppercase; }
+  #unplotted-count { font-family:var(--mono); font-size:9px; color:var(--text-dim); }
+  #plot-all-btn {
+    font-family:var(--mono); font-size:9px; letter-spacing:0.08em;
+    background:none; border:1px solid var(--border); border-radius:4px;
+    padding:4px 9px; cursor:pointer; color:var(--text-mid);
+    transition:background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  #plot-all-btn:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #unplotted-list { padding:8px 18px 12px; display:flex; flex-direction:column; gap:5px; }
+
+  .unplotted-item {
+    display:flex; align-items:center; gap:8px;
+    padding:7px 10px; border:1px solid var(--border); border-radius:5px;
+    background:var(--bg);
+  }
+  .unplotted-item.placing { border-color:var(--accent); background:var(--accent-bg); }
+  .unplotted-name { font-family:var(--mono); font-size:11px; color:var(--text); flex:1; }
+  .place-btn {
+    font-family:var(--mono); font-size:9px; letter-spacing:0.06em;
+    background:none; border:1px solid var(--accent); border-radius:3px;
+    color:var(--accent); padding:3px 8px; cursor:pointer;
+    transition:background 0.12s, color 0.12s; white-space:nowrap;
+  }
+  .place-btn:hover { background:var(--accent); color:#fff; }
+
+  /* coord quick-entry in placement */
+  #placement-coords-form {
+    display:none; padding:10px 18px 12px; border-bottom:1px solid var(--border);
+    gap:8px; flex-direction:column; background:var(--accent-bg);
+  }
+  #placement-coords-form.active { display:flex; }
+  #placement-coords-form .coord-row input { background:#fff; }
+  #placement-confirm { width:100%; }
+
+  /* ── NODE LIST ── */
+  #node-list { display:flex; flex-direction:column; gap:5px; }
+  #empty-state { font-family:var(--mono); font-size:10px; color:var(--text-dim); text-align:center; padding:16px 0; }
+
+  .node-item {
+    background:var(--bg); border:1px solid var(--border); border-radius:6px;
+    padding:9px 10px 8px; transition:border-color 0.12s, box-shadow 0.12s; cursor:pointer;
+  }
+  .node-item:hover { border-color:var(--border-bright); }
+  .node-item.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-dim); }
+  .node-item-top { display:flex; align-items:center; gap:6px; margin-bottom:7px; }
+  .node-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .node-name-input {
+    flex:1; background:transparent; border:none; border-bottom:1px solid transparent;
+    border-radius:0; padding:1px 2px; font-size:12px; font-family:var(--sans);
+    font-weight:500; color:var(--text); box-shadow:none;
+  }
+  .node-name-input:focus { border-bottom-color:var(--accent); box-shadow:none; outline:none; }
+  .node-delete { background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:15px; line-height:1; padding:0 2px; transition:color 0.12s; }
+  .node-delete:hover { color:var(--danger); }
+  .node-coords { display:flex; gap:6px; }
+  .coord-field { display:flex; align-items:center; gap:4px; flex:1; }
+  .coord-axis-label { font-family:var(--mono); font-size:9px; color:var(--text-dim); width:10px; flex-shrink:0; }
+  .coord-field input { font-size:10px; padding:4px 6px; }
+
+  /* ── CANVAS ── */
+  #canvas-wrap { flex:1; position:relative; overflow:hidden; }
+  #graph-canvas { display:block; width:100%; height:100%; cursor:crosshair; }
+  #graph-canvas.dragging { cursor:grabbing; }
+  #graph-canvas.placing { cursor:crosshair; }
+
+  /* placement crosshair hint on canvas */
+  #placement-hint {
+    display:none; position:absolute; top:16px; left:50%; transform:translateX(-50%);
+    background:var(--accent); color:#fff; font-family:var(--mono); font-size:11px;
+    padding:6px 14px; border-radius:4px; pointer-events:none; white-space:nowrap;
+    letter-spacing:0.06em;
+  }
+  #placement-hint.active { display:block; }
+
+  #tooltip {
+    position:absolute; background:var(--panel); border:1px solid var(--border-bright);
+    border-radius:5px; padding:5px 9px; font-family:var(--mono); font-size:10px;
+    color:var(--text); pointer-events:none; display:none; white-space:nowrap;
+    z-index:10; box-shadow:var(--shadow);
+  }
+  #zoom-controls { position:absolute; bottom:16px; right:16px; display:flex; flex-direction:column; gap:4px; }
+  .zoom-btn {
+    width:28px; height:28px; background:var(--panel); border:1px solid var(--border);
+    border-radius:5px; color:var(--text-mid); font-size:15px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition:border-color 0.12s, color 0.12s; font-family:var(--mono); box-shadow:var(--shadow);
+  }
+  .zoom-btn:hover { border-color:var(--accent); color:var(--accent); }
+  #coords-display {
+    position:absolute; bottom:16px; left:16px; font-family:var(--mono); font-size:10px;
+    color:var(--text-dim); background:var(--panel); padding:3px 7px;
+    border-radius:4px; border:1px solid var(--border); box-shadow:var(--shadow);
+  }
+</style>
+</head>
+<body>
+
+<div id="panel">
+  <div id="panel-header">
+    <div id="panel-header-top">
+      <h1>graph tool</h1>
+      <span id="node-count-label">0 nodes</span>
+    </div>
+    <button id="gear-btn" onclick="toggleSettings()">⚙ settings</button>
+  </div>
+
+  <!-- SETTINGS PANEL -->
+  <div id="settings-panel">
+    <div id="settings-header">
+      <h2>settings</h2>
+      <button id="settings-close" onclick="toggleSettings()">← back</button>
+    </div>
+    <div id="settings-scroll">
+      <div class="section" id="sec-axes">
+        <div class="section-header" onclick="toggleSection('sec-axes')">
+          <span class="section-title">axes</span>
+          <span class="section-arrow">▾</span>
+        </div>
+        <div class="section-body">
+          <div class="field-row">
+            <div class="field-label">graph title</div>
+            <input type="text" id="graph-title" placeholder="Untitled graph">
+          </div>
+          <div class="axis-row">
+            <span class="axis-tag">x</span>
+            <input type="text" id="x-label" value="X Axis" placeholder="X label">
+          </div>
+          <div class="axis-row">
+            <span class="axis-tag" style="color:var(--text-dim)">→</span>
+            <div class="range-row">
+              <input type="number" id="x-min" value="-10">
+              <span class="range-sep">to</span>
+              <input type="number" id="x-max" value="10">
+            </div>
+          </div>
+          <div class="axis-row">
+            <span class="axis-tag">y</span>
+            <input type="text" id="y-label" value="Y Axis" placeholder="Y label">
+          </div>
+          <div class="axis-row">
+            <span class="axis-tag" style="color:var(--text-dim)">↑</span>
+            <div class="range-row">
+              <input type="number" id="y-min" value="-10">
+              <span class="range-sep">to</span>
+              <input type="number" id="y-max" value="10">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="section" id="sec-io">
+        <div class="section-header" onclick="toggleSection('sec-io')">
+          <span class="section-title">import / export</span>
+          <span class="section-arrow">▾</span>
+        </div>
+        <div class="section-body">
+          <div class="btn-row">
+            <button class="btn" id="export-btn">↓ JSON</button>
+            <button class="btn" id="export-csv-btn">↓ CSV</button>
+          </div>
+          <div class="field-row" style="margin-top:4px">
+            <div class="field-label">import JSON</div>
+            <textarea class="import-area" id="import-input" placeholder='{"nodes":[...],"axes":{...}}'></textarea>
+          </div>
+          <button class="btn" id="import-btn">↑ import</button>
+          <div id="import-error" style="font-size:10px;color:var(--danger);font-family:var(--mono);display:none"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLACEMENT MODE BANNER -->
+  <div id="placement-banner">
+    <span id="placement-banner-name"></span>
+    <span style="opacity:0.7;font-size:10px">click canvas to place</span>
+    <button id="placement-cancel" onclick="cancelPlacement()">cancel</button>
+  </div>
+
+  <!-- PLACEMENT COORDS QUICK-ENTRY -->
+  <div id="placement-coords-form">
+    <div class="field-label">or enter coordinates</div>
+    <div class="coord-row">
+      <input type="number" id="place-x" placeholder="x" step="0.1">
+      <input type="number" id="place-y" placeholder="y" step="0.1">
+    </div>
+    <button class="btn btn-primary" id="placement-confirm" onclick="confirmPlacementCoords()">confirm position</button>
+  </div>
+
+  <div id="panel-scroll">
+
+    <!-- ADD NODE -->
+    <div class="section" id="sec-add">
+      <div class="section-header" onclick="toggleSection('sec-add')">
+        <span class="section-title">add node</span>
+        <span class="section-arrow">▾</span>
+      </div>
+      <div class="section-body">
+        <div class="field-row">
+          <div class="field-label">name</div>
+          <input type="text" id="new-name" placeholder="node name">
+        </div>
+        <div class="field-row">
+          <div class="field-label">position <span style="color:var(--text-dim);font-size:9px">(optional)</span></div>
+          <div class="coord-row">
+            <input type="number" id="new-x" placeholder="x" step="0.1">
+            <input type="number" id="new-y" placeholder="y" step="0.1">
+          </div>
+        </div>
+        <button class="btn btn-primary" id="add-btn">+ add node</button>
+      </div>
+    </div>
+
+    <!-- BULK ADD -->
+    <div class="section" id="sec-bulk">
+      <div class="section-header" onclick="toggleSection('sec-bulk')">
+        <span class="section-title">bulk add</span>
+        <span class="section-arrow">▾</span>
+      </div>
+      <div class="section-body">
+        <div class="hint">one per line or comma-separated names.<br>name, x, y · name, x · name<br>no coords → goes to unplotted</div>
+        <textarea id="bulk-input" placeholder="alpha, 2, 3&#10;beta, -4, 1&#10;gamma&#10;&#10;or: alpha, beta, gamma"></textarea>
+        <button class="btn btn-primary" id="bulk-btn">+ add all</button>
+      </div>
+    </div>
+
+    <!-- UNPLOTTED NODES -->
+    <div id="unplotted-section" style="display:none">
+      <div id="unplotted-header">
+        <div id="unplotted-header-left">
+          <span class="unplotted-label">unplotted</span>
+          <span id="unplotted-count"></span>
+        </div>
+        <button id="plot-all-btn" onclick="startPlotAll()">plot all →</button>
+      </div>
+      <div id="unplotted-list"></div>
+    </div>
+
+    <!-- PLOTTED NODES -->
+    <div class="section" id="sec-nodes">
+      <div class="section-header" onclick="toggleSection('sec-nodes')">
+        <span class="section-title">plotted nodes</span>
+        <span class="section-arrow">▾</span>
+      </div>
+      <div class="section-body" style="gap:5px">
+        <div id="node-list"><div id="empty-state">no nodes yet</div></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="graph-canvas"></canvas>
+  <div id="placement-hint"></div>
+  <div id="tooltip"></div>
+  <div id="zoom-controls">
+    <button class="zoom-btn" id="zoom-in">+</button>
+    <button class="zoom-btn" id="zoom-out">−</button>
+    <button class="zoom-btn" id="zoom-reset" style="font-size:10px">⌀</button>
+  </div>
+  <div id="coords-display"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('graph-canvas');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvas-wrap');
+const tooltip = document.getElementById('tooltip');
+const coordsDisplay = document.getElementById('coords-display');
+
+let nodes = [];
+let unplotted = [];
+let nextId = 1;
+let selectedId = null;
+let draggingId = null;
+let dragOffsetX = 0, dragOffsetY = 0;
+let zoom = 1, panX = 0, panY = 0;
+let isPanning = false, panStartX = 0, panStartY = 0;
+
+// placement state
+let placingId = null;
+let plotAllQueue = [];
+let mouseCanvasX = -999, mouseCanvasY = -999; // for ghost node drawing
+
+const COLORS = [
+  '#2563eb','#16a34a','#dc2626','#d97706','#7c3aed',
+  '#0891b2','#be185d','#059669','#9333ea','#ea580c',
+  '#1d4ed8','#15803d','#b91c1c','#b45309','#6d28d9'
+];
+let colorIdx = 0;
+
+function nextColor() { return COLORS[colorIdx++ % COLORS.length]; }
+
+// ── SETTINGS ──
+function toggleSettings() {
+  const p = document.getElementById('settings-panel');
+  const b = document.getElementById('gear-btn');
+  const open = p.classList.toggle('open');
+  b.classList.toggle('active', open);
+}
+
+function toggleSection(id) { document.getElementById(id).classList.toggle('collapsed'); }
+
+// ── AXES ──
+function getAxes() {
+  return {
+    xLabel: document.getElementById('x-label').value || 'X',
+    yLabel: document.getElementById('y-label').value || 'Y',
+    xMin: parseFloat(document.getElementById('x-min').value) || -10,
+    xMax: parseFloat(document.getElementById('x-max').value) || 10,
+    yMin: parseFloat(document.getElementById('y-min').value) || -10,
+    yMax: parseFloat(document.getElementById('y-max').value) || 10,
+  };
+}
+
+// ── RESIZE ──
+function resize() { canvas.width = wrap.clientWidth; canvas.height = wrap.clientHeight; draw(); }
+const ro = new ResizeObserver(resize);
+ro.observe(wrap);
+
+// ── TRANSFORMS ──
+function graphToCanvas(gx, gy) {
+  const ax = getAxes(), m = 68, w = canvas.width, h = canvas.height;
+  const pw = (w-m*2)*zoom, ph = (h-m*2)*zoom;
+  const ox = m+(w-m*2)/2+panX, oy = m+(h-m*2)/2+panY;
+  return { x: ox+(gx/(ax.xMax-ax.xMin))*pw, y: oy-(gy/(ax.yMax-ax.yMin))*ph };
+}
+
+function canvasToGraph(cx, cy) {
+  const ax = getAxes(), m = 68, w = canvas.width, h = canvas.height;
+  const pw = (w-m*2)*zoom, ph = (h-m*2)*zoom;
+  const ox = m+(w-m*2)/2+panX, oy = m+(h-m*2)/2+panY;
+  return {
+    x: parseFloat(((cx-ox)/pw*(ax.xMax-ax.xMin)).toFixed(3)),
+    y: parseFloat((-((cy-oy)/ph)*(ax.yMax-ax.yMin)).toFixed(3))
+  };
+}
+
+// ── SNAP TO GRID ──
+function snapToGrid(v) {
+  return Math.round(v * 2) / 2; // snap to nearest 0.5
+}
+
+// ── DRAW ──
+function niceStep(r) {
+  const mag = Math.pow(10, Math.floor(Math.log10(r)));
+  const n = r/mag;
+  if(n<1.5)return mag; if(n<3.5)return 2*mag; if(n<7.5)return 5*mag; return 10*mag;
+}
+function fv(v) {
+  if(Math.abs(v)>=1000)return v.toFixed(0);
+  if(Number.isInteger(v))return v.toString();
+  return parseFloat(v.toFixed(2)).toString();
+}
+
+function draw() {
+  const w = canvas.width, h = canvas.height;
+  const ax = getAxes(), m = 68;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#f7f6f3'; ctx.fillRect(0,0,w,h);
+
+  const pw=(w-m*2)*zoom, ph=(h-m*2)*zoom;
+  const ox=m+(w-m*2)/2+panX, oy=m+(h-m*2)/2+panY;
+  const xRange=ax.xMax-ax.xMin, yRange=ax.yMax-ax.yMin;
+  const xStep=niceStep(xRange/8), yStep=niceStep(yRange/8);
+
+  ctx.font='9px DM Mono, monospace';
+
+  for(let v=Math.ceil(ax.xMin/xStep)*xStep; v<=ax.xMax+xStep*0.01; v=parseFloat((v+xStep).toFixed(10))) {
+    const cx=ox+(v/xRange)*pw;
+    if(cx<m-20||cx>w-m+20)continue;
+    const iz=Math.abs(v)<xStep*0.01;
+    ctx.strokeStyle=iz?'rgba(0,0,0,0.15)':'rgba(0,0,0,0.06)'; ctx.lineWidth=iz?1:0.5;
+    ctx.beginPath(); ctx.moveTo(cx,m-8); ctx.lineTo(cx,h-m+8); ctx.stroke();
+    ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.textAlign='center';
+    ctx.fillText(fv(iz?0:v), cx, h-m+16);
+  }
+  ctx.textAlign='right';
+  for(let v=Math.ceil(ax.yMin/yStep)*yStep; v<=ax.yMax+yStep*0.01; v=parseFloat((v+yStep).toFixed(10))) {
+    const cy=oy-(v/yRange)*ph;
+    if(cy<m-20||cy>h-m+20)continue;
+    const iz=Math.abs(v)<yStep*0.01;
+    ctx.strokeStyle=iz?'rgba(0,0,0,0.15)':'rgba(0,0,0,0.06)'; ctx.lineWidth=iz?1:0.5;
+    ctx.beginPath(); ctx.moveTo(m-8,cy); ctx.lineTo(w-m+8,cy); ctx.stroke();
+    ctx.fillStyle='rgba(0,0,0,0.3)';
+    ctx.fillText(fv(iz?0:v), m-12, cy+3);
+  }
+
+  ctx.fillStyle='#2563eb'; ctx.font='500 13px DM Sans, sans-serif'; ctx.textAlign='center';
+  ctx.fillText(ax.xLabel, w/2, h-18);
+  ctx.save(); ctx.translate(28,h/2); ctx.rotate(-Math.PI/2); ctx.fillText(ax.yLabel,0,0); ctx.restore();
+
+  // graph title
+  const title = document.getElementById('graph-title')?.value?.trim();
+  if(title) {
+    ctx.fillStyle = '#1a1a18';
+    ctx.font = '600 16px DM Sans, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, w/2, m - 18);
+  }
+  ctx.strokeStyle='rgba(0,0,0,0.08)'; ctx.lineWidth=1; ctx.strokeRect(m,m,w-m*2,h-m*2);
+
+  // snap grid dots at 0.5 unit intervals (only when zoomed enough to be useful)
+  if(zoom >= 0.6) {
+    const dotStep = 0.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for(let gx = Math.ceil(ax.xMin/dotStep)*dotStep; gx <= ax.xMax; gx = parseFloat((gx+dotStep).toFixed(10))) {
+      for(let gy = Math.ceil(ax.yMin/dotStep)*dotStep; gy <= ax.yMax; gy = parseFloat((gy+dotStep).toFixed(10))) {
+        const pos = graphToCanvas(gx, gy);
+        if(pos.x < m || pos.x > w-m || pos.y < m || pos.y > h-m) continue;
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, 1, 0, Math.PI*2); ctx.fill();
+      }
+    }
+  }
+
+  // ghost node during placement
+  if(placingId !== null && mouseCanvasX > 0) {
+    const pn = unplotted.find(u=>u.id===placingId);
+    if(pn) {
+      const gp = canvasToGraph(mouseCanvasX, mouseCanvasY);
+      const snapped = {x: snapToGrid(gp.x), y: snapToGrid(gp.y)};
+      const pos = graphToCanvas(snapped.x, snapped.y);
+      // glow
+      ctx.shadowColor = pn.color + '55'; ctx.shadowBlur = 16;
+      // outer ring
+      ctx.strokeStyle = pn.color; ctx.lineWidth = 1.5;
+      ctx.setLineDash([4,3]);
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 8, 0, Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]);
+      // fill (semi-transparent)
+      ctx.fillStyle = pn.color + '88';
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 5, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+      // name tag
+      const label = pn.name;
+      ctx.font = '500 11px DM Sans, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const tx = pos.x + 14, ty = pos.y - 8;
+      ctx.fillStyle = pn.color;
+      ctx.fillRect(tx - 4, ty - 12, tw + 8, 16);
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, tx, ty);
+      // coords under name tag
+      const coordLabel = `${fv(snapped.x)}, ${fv(snapped.y)}`;
+      ctx.fillStyle = pn.color + 'cc';
+      ctx.font = '9px DM Mono, monospace';
+      ctx.fillText(coordLabel, tx, ty + 13);
+    }
+  }
+
+  nodes.forEach(n => {
+    const pos=graphToCanvas(n.x,n.y);
+    const isSel=n.id===selectedId, isDrag=n.id===draggingId;
+    if(isSel||isDrag){ctx.fillStyle=n.color+'18';ctx.beginPath();ctx.arc(pos.x,pos.y,20,0,Math.PI*2);ctx.fill();}
+    ctx.shadowColor=n.color+'44'; ctx.shadowBlur=isSel?10:4;
+    ctx.strokeStyle=isSel?n.color:n.color+'aa'; ctx.lineWidth=isSel?2:1.5;
+    ctx.beginPath();ctx.arc(pos.x,pos.y,8,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle=isDrag?n.color:n.color+'dd';
+    ctx.beginPath();ctx.arc(pos.x,pos.y,5,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;ctx.shadowColor='transparent';
+    ctx.fillStyle=isSel?n.color:'rgba(0,0,0,0.75)';
+    ctx.font=`${isSel?'500':'400'} 11px DM Sans, sans-serif`; ctx.textAlign='left';
+    ctx.fillText(n.name, pos.x+12, pos.y-7);
+    ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.font='9px DM Mono, monospace';
+    ctx.fillText(`${fv(n.x)}, ${fv(n.y)}`, pos.x+12, pos.y+4);
+  });
+}
+
+// ── NODE MANAGEMENT ──
+function addPlottedNode(name, x, y, color) {
+  const n = { id: nextId++, name: name||`node ${nextId-1}`, x, y, color: color||nextColor() };
+  nodes.push(n);
+  renderPanel(); draw(); selectNode(n.id);
+  return n;
+}
+
+function addUnplottedNode(name, color) {
+  const n = { id: nextId++, name: name||`node ${nextId-1}`, color: color||nextColor() };
+  unplotted.push(n);
+  renderPanel();
+  return n;
+}
+
+function deleteNode(id) {
+  nodes = nodes.filter(n=>n.id!==id);
+  if(selectedId===id) selectedId=null;
+  renderPanel(); draw();
+}
+
+function deleteUnplotted(id) {
+  unplotted = unplotted.filter(n=>n.id!==id);
+  if(placingId===id) cancelPlacement();
+  renderPanel();
+}
+
+function selectNode(id) {
+  selectedId=id; renderPanel(); draw();
+  const el=document.getElementById(`node-item-${id}`);
+  if(el) el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function updateNodeCoords(id,x,y) {
+  const n=nodes.find(n=>n.id===id); if(!n)return;
+  n.x=x; n.y=y;
+  const xi=document.getElementById(`nx-${id}`), yi=document.getElementById(`ny-${id}`);
+  if(xi)xi.value=fv(x); if(yi)yi.value=fv(y);
+  draw();
+}
+
+// ── PLACEMENT MODE ──
+function startPlacement(id) {
+  placingId = id;
+  const n = unplotted.find(n=>n.id===id);
+  document.getElementById('placement-banner-name').textContent = n ? n.name : '';
+  document.getElementById('placement-banner').classList.add('active');
+  document.getElementById('placement-coords-form').classList.add('active');
+  document.getElementById('place-x').value = '';
+  document.getElementById('place-y').value = '';
+  document.getElementById('placement-hint').textContent = `placing: ${n?.name}`;
+  document.getElementById('placement-hint').classList.add('active');
+  canvas.classList.add('placing');
+  canvas.style.cursor = 'none';
+  renderPanel();
+}
+
+function cancelPlacement() {
+  placingId = null;
+  plotAllQueue = [];
+  document.getElementById('placement-banner').classList.remove('active');
+  document.getElementById('placement-coords-form').classList.remove('active');
+  document.getElementById('placement-hint').classList.remove('active');
+  canvas.classList.remove('placing');
+  canvas.style.cursor = 'crosshair';
+  mouseCanvasX = -999; mouseCanvasY = -999;
+  renderPanel(); draw();
+}
+
+function completePlacement(x, y) {
+  const n = unplotted.find(n=>n.id===placingId);
+  if(!n) return cancelPlacement();
+  unplotted = unplotted.filter(u=>u.id!==placingId);
+  placingId = null;
+  document.getElementById('placement-banner').classList.remove('active');
+  document.getElementById('placement-coords-form').classList.remove('active');
+  document.getElementById('placement-hint').classList.remove('active');
+  canvas.classList.remove('placing');
+  addPlottedNode(n.name, x, y, n.color);
+  // continue plot-all queue
+  if(plotAllQueue.length>0) {
+    const nextId2 = plotAllQueue.shift();
+    if(unplotted.find(u=>u.id===nextId2)) startPlacement(nextId2);
+    else if(plotAllQueue.length>0) startPlacement(plotAllQueue.shift());
+  }
+}
+
+function confirmPlacementCoords() {
+  const x=parseFloat(document.getElementById('place-x').value);
+  const y=parseFloat(document.getElementById('place-y').value);
+  if(isNaN(x)||isNaN(y)) return;
+  completePlacement(snapToGrid(x),snapToGrid(y));
+}
+
+function startPlotAll() {
+  if(!unplotted.length) return;
+  plotAllQueue = unplotted.map(n=>n.id).slice(1);
+  startPlacement(unplotted[0].id);
+}
+
+// ── PANEL RENDER ──
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderPanel() {
+  // update node count
+  document.getElementById('node-count-label').textContent = `${nodes.length+unplotted.length} node${nodes.length+unplotted.length!==1?'s':''}`;
+
+  // unplotted section
+  const uSection = document.getElementById('unplotted-section');
+  const uList = document.getElementById('unplotted-list');
+  const uCount = document.getElementById('unplotted-count');
+  if(unplotted.length>0) {
+    uSection.style.display='block';
+    uCount.textContent = `${unplotted.length}`;
+    uList.innerHTML='';
+    unplotted.forEach(n=>{
+      const div=document.createElement('div');
+      div.className='unplotted-item'+(placingId===n.id?' placing':'');
+      div.id=`uitem-${n.id}`;
+      div.innerHTML=`
+        <div class="node-dot" style="background:${n.color}"></div>
+        <span class="unplotted-name">${escHtml(n.name)}</span>
+        <button class="place-btn" data-id="${n.id}">${placingId===n.id?'placing…':'place'}</button>
+        <button class="node-delete" data-uid="${n.id}" title="remove">×</button>`;
+      div.querySelector('.place-btn').addEventListener('click', e=>{ e.stopPropagation(); if(placingId!==n.id) startPlacement(n.id); });
+      div.querySelector('.node-delete').addEventListener('click', e=>{ e.stopPropagation(); deleteUnplotted(n.id); });
+      uList.appendChild(div);
+    });
+  } else {
+    uSection.style.display='none';
+  }
+
+  // plotted node list
+  const list=document.getElementById('node-list');
+  if(!nodes.length){list.innerHTML='<div id="empty-state">no plotted nodes yet</div>';return;}
+  list.innerHTML='';
+  nodes.forEach(n=>{
+    const div=document.createElement('div');
+    div.className='node-item'+(n.id===selectedId?' selected':'');
+    div.id=`node-item-${n.id}`;
+    div.innerHTML=`
+      <div class="node-item-top">
+        <div class="node-dot" style="background:${n.color}"></div>
+        <input class="node-name-input" id="nname-${n.id}" value="${escHtml(n.name)}" placeholder="name">
+        <button class="node-delete" title="delete">×</button>
+      </div>
+      <div class="node-coords">
+        <div class="coord-field"><span class="coord-axis-label">x</span><input type="number" id="nx-${n.id}" value="${fv(n.x)}" step="0.1"></div>
+        <div class="coord-field"><span class="coord-axis-label">y</span><input type="number" id="ny-${n.id}" value="${fv(n.y)}" step="0.1"></div>
+      </div>`;
+    div.addEventListener('click',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='BUTTON')return;selectNode(n.id);});
+    div.querySelector('.node-delete').addEventListener('click',()=>deleteNode(n.id));
+    div.querySelector(`#nname-${n.id}`).addEventListener('input',e=>{n.name=e.target.value;draw();});
+    div.querySelector(`#nx-${n.id}`).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){n.x=v;draw();}});
+    div.querySelector(`#ny-${n.id}`).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){n.y=v;draw();}});
+    list.appendChild(div);
+  });
+}
+
+// ── ADD SINGLE ──
+document.getElementById('add-btn').addEventListener('click', ()=>{
+  const name=document.getElementById('new-name').value.trim();
+  const xRaw=document.getElementById('new-x').value.trim();
+  const yRaw=document.getElementById('new-y').value.trim();
+  const x=parseFloat(xRaw), y=parseFloat(yRaw);
+  const hasCoords = xRaw!=='' && yRaw!=='' && !isNaN(x) && !isNaN(y);
+  if(hasCoords) addPlottedNode(name,x,y);
+  else addUnplottedNode(name||`node ${nextId}`);
+  document.getElementById('new-name').value='';
+  document.getElementById('new-x').value='';
+  document.getElementById('new-y').value='';
+});
+document.getElementById('new-name').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('add-btn').click();});
+
+// ── BULK ADD ──
+document.getElementById('bulk-btn').addEventListener('click', ()=>{
+  const raw=document.getElementById('bulk-input').value.trim();
+  if(!raw)return;
+  const entries=raw.includes('\n')?raw.split('\n').map(l=>l.trim()).filter(Boolean):raw.split(',').map(l=>l.trim()).filter(Boolean);
+  entries.forEach(entry=>{
+    const parts=entry.split(',').map(p=>p.trim());
+    if(parts.length>=3){
+      const x=parseFloat(parts[1]),y=parseFloat(parts[2]);
+      if(!isNaN(x)&&!isNaN(y)) addPlottedNode(parts[0],x,y);
+      else addUnplottedNode(parts[0]);
+    } else if(parts.length===2){
+      const mx=parseFloat(parts[0]),my=parseFloat(parts[1]);
+      if(!isNaN(mx)&&!isNaN(my)) addPlottedNode('',mx,my);
+      else { addUnplottedNode(parts[0]); }
+    } else if(parts.length===1&&parts[0]) {
+      addUnplottedNode(parts[0]);
+    }
+  });
+  document.getElementById('bulk-input').value='';
+});
+
+// ── EXPORT ──
+document.getElementById('export-btn').addEventListener('click',()=>{
+  const ax=getAxes();
+  const data={axes:ax,nodes:nodes.map(({id,...r})=>r),unplotted:unplotted.map(({id,...r})=>r)};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='graph.json';a.click();
+});
+document.getElementById('export-csv-btn').addEventListener('click',()=>{
+  const rows=['name,x,y,color',...nodes.map(n=>`${n.name},${n.x},${n.y},${n.color}`)];
+  const blob=new Blob([rows.join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='graph.csv';a.click();
+});
+
+// ── IMPORT ──
+document.getElementById('import-btn').addEventListener('click',()=>{
+  const errEl=document.getElementById('import-error'); errEl.style.display='none';
+  try {
+    const data=JSON.parse(document.getElementById('import-input').value.trim());
+    if(data.axes){
+      const ax=data.axes;
+      ['xLabel','yLabel','xMin','xMax','yMin','yMax'].forEach(k=>{
+        const el=document.getElementById(k.replace(/([A-Z])/,'-$1').toLowerCase().replace('x-label','x-label').replace('y-label','y-label'));
+        if(el&&ax[k]!==undefined)el.value=ax[k];
+      });
+      if(ax.xLabel!==undefined)document.getElementById('x-label').value=ax.xLabel;
+      if(ax.yLabel!==undefined)document.getElementById('y-label').value=ax.yLabel;
+      if(ax.xMin!==undefined)document.getElementById('x-min').value=ax.xMin;
+      if(ax.xMax!==undefined)document.getElementById('x-max').value=ax.xMax;
+      if(ax.yMin!==undefined)document.getElementById('y-min').value=ax.yMin;
+      if(ax.yMax!==undefined)document.getElementById('y-max').value=ax.yMax;
+    }
+    nodes=[]; unplotted=[]; colorIdx=0; nextId=1;
+    if(data.nodes)data.nodes.forEach(n=>addPlottedNode(n.name,n.x,n.y,n.color));
+    if(data.unplotted)data.unplotted.forEach(n=>addUnplottedNode(n.name,n.color));
+    document.getElementById('import-input').value='';
+    draw();
+  } catch(e){errEl.textContent='invalid JSON — '+e.message;errEl.style.display='block';}
+});
+
+// ── CANVAS INTERACTION ──
+function getNodeAt(cx,cy){
+  for(let i=nodes.length-1;i>=0;i--){
+    const pos=graphToCanvas(nodes[i].x,nodes[i].y);
+    if(Math.hypot(cx-pos.x,cy-pos.y)<12)return nodes[i];
+  }
+  return null;
+}
+
+canvas.addEventListener('mousedown',e=>{
+  const r=canvas.getBoundingClientRect();
+  const cx=e.clientX-r.left,cy=e.clientY-r.top;
+  if(placingId!==null){
+    const g=canvasToGraph(cx,cy);
+    completePlacement(snapToGrid(g.x), snapToGrid(g.y));
+    return;
+  }
+  const node=getNodeAt(cx,cy);
+  if(node){
+    draggingId=node.id;selectNode(node.id);
+    const pos=graphToCanvas(node.x,node.y);
+    dragOffsetX=cx-pos.x;dragOffsetY=cy-pos.y;
+    canvas.classList.add('dragging');
+  } else {
+    isPanning=true;panStartX=e.clientX-panX;panStartY=e.clientY-panY;
+  }
+});
+
+canvas.addEventListener('mousemove',e=>{
+  const r=canvas.getBoundingClientRect();
+  const cx=e.clientX-r.left,cy=e.clientY-r.top;
+  mouseCanvasX=cx; mouseCanvasY=cy;
+  const gp=canvasToGraph(cx,cy);
+  const snapped={x:snapToGrid(gp.x),y:snapToGrid(gp.y)};
+  coordsDisplay.textContent=`${fv(snapped.x)}, ${fv(snapped.y)}`;
+  if(placingId!==null){draw();return;}
+  if(draggingId!==null){
+    const g=canvasToGraph(cx-dragOffsetX,cy-dragOffsetY);
+    updateNodeCoords(draggingId,snapToGrid(g.x),snapToGrid(g.y));
+  } else if(isPanning){
+    panX=e.clientX-panStartX;panY=e.clientY-panStartY;draw();
+  } else {
+    const node=getNodeAt(cx,cy);
+    if(node&&placingId===null){
+      canvas.style.cursor='grab';
+      tooltip.style.display='block';
+      tooltip.style.left=(cx+14)+'px';tooltip.style.top=(cy-8)+'px';
+      tooltip.textContent=`${node.name}  (${fv(node.x)}, ${fv(node.y)})`;
+    } else {
+      canvas.style.cursor=placingId!==null?'crosshair':'crosshair';
+      tooltip.style.display='none';
+    }
+  }
+});
+
+canvas.addEventListener('mouseup',()=>{draggingId=null;isPanning=false;canvas.classList.remove('dragging');});
+canvas.addEventListener('mouseleave',()=>{draggingId=null;isPanning=false;canvas.classList.remove('dragging');tooltip.style.display='none';coordsDisplay.textContent='';});
+
+canvas.addEventListener('dblclick',e=>{
+  if(placingId!==null)return;
+  const r=canvas.getBoundingClientRect();
+  const cx=e.clientX-r.left,cy=e.clientY-r.top;
+  if(!getNodeAt(cx,cy)){
+    const gp=canvasToGraph(cx,cy);
+    addPlottedNode('',snapToGrid(gp.x),snapToGrid(gp.y));
+  }
+});
+
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const r=canvas.getBoundingClientRect();
+  const cx=e.clientX-r.left,cy=e.clientY-r.top;
+  const f=e.deltaY<0?1.1:0.91;
+  const prev=zoom; zoom=Math.max(0.2,Math.min(8,zoom*f));
+  const s=zoom/prev;
+  panX+=(1-s)*(cx-canvas.width/2-panX);
+  panY+=(1-s)*(cy-canvas.height/2-panY);
+  draw();
+},{passive:false});
+
+document.getElementById('zoom-in').addEventListener('click',()=>{zoom=Math.min(8,zoom*1.25);draw();});
+document.getElementById('zoom-out').addEventListener('click',()=>{zoom=Math.max(0.2,zoom*0.8);draw();});
+document.getElementById('zoom-reset').addEventListener('click',()=>{zoom=1;panX=0;panY=0;draw();});
+
+['x-label','y-label','x-min','x-max','y-min','y-max','graph-title'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',draw);
+});
+
+resize();
+</script>
+</body>
+</html>
